@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Flexconnect API",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "description": "Reference for the Flexconnect fleet telematics API.\n\n- **Device Requests** (`DeviceRequestsApi`): `/api/*`\n- **Telemetry Query** (`TelemetryQueryApi`): `/api/telemetry/*`",
     "contact": {
       "name": "Omar Naman",
@@ -1218,6 +1218,56 @@
           }
         }
       }
+    },
+    "/api/telemetry/{device_id}/mcu-flash/status": {
+      "get": {
+        "tags": [
+          "telemetry"
+        ],
+        "summary": "Get a device's MCU flash status",
+        "description": "Whether the latest MCU flash is waiting for the device, in progress, or finished, with the device's reported result. Poll after requesting a flash.",
+        "operationId": "get_mcu_flash_status_api_telemetry__device_id__mcu_flash_status_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Device id, or the device's 8-character short code",
+              "title": "Device Id"
+            },
+            "description": "Device id, or the device's 8-character short code"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McuFlashStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1895,6 +1945,68 @@
         },
         "type": "object",
         "title": "DevicesResponse"
+      },
+      "McuFlashStatusResponse": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "in_progress",
+              "succeeded",
+              "failed",
+              "unknown"
+            ],
+            "title": "State",
+            "description": "pending: the flash request is waiting for the device to collect it. in_progress: the device has not reported a result since the request. succeeded or failed: the device's latest reported result. unknown: no request or result is known for the device."
+          },
+          "requested_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested At",
+            "description": "When the latest flash was requested, ISO-8601 UTC. Null if not known."
+          },
+          "result_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result At",
+            "description": "When the device reported its result, ISO-8601 UTC. Null unless succeeded or failed."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "The device's failure reason, when it gave one. Null unless failed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "state"
+        ],
+        "title": "McuFlashStatusResponse"
       },
       "MultiFieldsRequest": {
         "properties": {
