@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Flexconnect API",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "description": "Reference for the Flexconnect fleet telematics API.\n\n- **Device Requests** (`DeviceRequestsApi`): `/api/*`\n- **Telemetry Query** (`TelemetryQueryApi`): `/api/telemetry/*`",
     "contact": {
       "name": "Omar Naman",
@@ -305,7 +305,7 @@
           "device-files"
         ],
         "summary": "Get Device File Upload Url",
-        "description": "Returns a presigned PUT URL for the device's fixed `file_type` file. Send the file as the raw request body with the returned `content_type` as the `Content-Type` header. The URL is pinned to exactly that file and content type, and expires in 15 minutes. Needs `device:files:upload` plus the file type's own permission (`dbc`: `device:config:write`; `stw`, `cobo`, `mcu_flash`: `device:firmware`). Uploading a firmware file does not apply it: the device only picks it up after the matching `flash`/`mcu_flash` command. Uploading a `dbc` is different, because the cloud decodes the device's data with that file immediately.",
+        "description": "Returns a presigned PUT URL for the device's `file_type` file. Send the file as the raw request body with the returned `content_type` as the `Content-Type` header. The URL is pinned to exactly that file and content type, and expires in 15 minutes. Needs `device:files:upload` plus the file type's own permission (`dbc`: `device:config:write`; `stw`, `cobo`, `mcu_flash`: `device:firmware`; `user_file`: `device:files:deliver`). Uploading a firmware file does not apply it: the device only picks it up after the matching `flash`/`mcu_flash` command. Uploading a `dbc` is different, because the cloud decodes the device's data with that file immediately. A `user_file` is your own file of at most 5242880 bytes: send its exact `size_bytes` (`413` if over the limit) and the PUT must carry exactly that many bytes. Describe it with `GET /api/devices/{device_id}/files/user_file`, then send it to the device with the `user_file` command.",
         "operationId": "get_device_file_upload_url_api_devices__device_id__files__file_type__upload_url_post",
         "security": [
           {
@@ -334,7 +334,8 @@
                 "dbc",
                 "stw",
                 "cobo",
-                "mcu_flash"
+                "mcu_flash",
+                "user_file"
               ],
               "type": "string",
               "description": "Which fixed device file",
@@ -390,7 +391,7 @@
           "device-files"
         ],
         "summary": "Get Device File Download Url",
-        "description": "Returns a presigned GET URL (15 minutes) for the device's fixed `file_type` file. Needs `device:files:download`; a device's own token may download only its own files. Send `hash` (the MD5 hash of the file you already have) to get `304` when unchanged; `404` if the file does not exist.",
+        "description": "Returns a presigned GET URL (15 minutes) for the device's `file_type` file. Needs `device:files:download`; a device's own token may download only its own files. Send `hash` (the MD5 hash of the file you already have) to get `304` when unchanged; `404` if the file does not exist.",
         "operationId": "get_device_file_download_url_api_devices__device_id__files__file_type__download_url_post",
         "security": [
           {
@@ -419,7 +420,8 @@
                 "dbc",
                 "stw",
                 "cobo",
-                "mcu_flash"
+                "mcu_flash",
+                "user_file"
               ],
               "type": "string",
               "description": "Which fixed device file",
@@ -452,6 +454,57 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DownloadURLResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/devices/{device_id}/files/user_file": {
+      "get": {
+        "tags": [
+          "device-files"
+        ],
+        "summary": "Describe User File Route",
+        "description": "Describes the file last uploaded to the device as its `user_file`: size, SHA-256, version tag, its first bytes and a best-effort guess of its format. The guess is advisory only and `leading_bytes` is there for your own identification of the file. Files over 5242880 bytes are removed (`413`); `404` if there is no file. `label`, `filename` and `requested_at` are set while this exact file is the one last delivered. Needs `device:files:download`; a device's own token cannot use it.",
+        "operationId": "describe_user_file_route_api_devices__device_id__files_user_file_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Device id, or the device's 8-character short code",
+              "title": "Device Id"
+            },
+            "description": "Device id, or the device's 8-character short code"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserFileResponse"
                 }
               }
             }
@@ -1291,7 +1344,8 @@
               "insert_annotation",
               "second_cobo",
               "set_patching",
-              "mcu_flash"
+              "mcu_flash",
+              "user_file"
             ],
             "title": "Type"
           },
@@ -1494,6 +1548,42 @@
               }
             ],
             "title": "Config"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256",
+            "description": "Only used with user_file. The SHA-256 of the uploaded file, as 64 lowercase hex digits, from its description. A different file at the device answers 409."
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "Only used with user_file. Your own name for the kind of file, 1 to 64 characters from letters, digits and . _ : / -. Delivered to the device with the file."
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename",
+            "description": "Only used with user_file. Optional original file name for display, 1 to 128 characters from letters, digits, spaces and . _ -, not starting with a dot or a space."
           }
         },
         "type": "object",
@@ -1561,7 +1651,21 @@
         "title": "DeviceFileDownloadRequest"
       },
       "DeviceFileUploadRequest": {
-        "properties": {},
+        "properties": {
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes",
+            "description": "Exact size of the file in bytes. Required for `user_file` (at most 5242880 bytes, else 413) and not allowed for any other file type."
+          }
+        },
         "additionalProperties": false,
         "type": "object",
         "title": "DeviceFileUploadRequest"
@@ -1582,6 +1686,18 @@
             "type": "string",
             "title": "Expires At",
             "description": "ISO-8601 UTC time after which the URL is rejected"
+          },
+          "content_length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Length",
+            "description": "Only for `user_file`: the PUT must send exactly this many bytes, the `size_bytes` you gave"
           }
         },
         "type": "object",
@@ -1600,7 +1716,8 @@
               "dbc",
               "stw",
               "cobo",
-              "mcu_flash"
+              "mcu_flash",
+              "user_file"
             ],
             "title": "Type"
           },
@@ -1735,6 +1852,98 @@
           "upload_url"
         ],
         "title": "UploadURLResponse"
+      },
+      "UserFileResponse": {
+        "properties": {
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes",
+            "description": "Size of the file in bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256",
+            "description": "SHA-256 of the file, 64 lowercase hex digits; pass it when delivering"
+          },
+          "etag": {
+            "type": "string",
+            "title": "Etag",
+            "description": "Version tag of the file; changes with every upload"
+          },
+          "uploaded_at": {
+            "type": "string",
+            "title": "Uploaded At",
+            "description": "ISO-8601 UTC time the file was uploaded"
+          },
+          "leading_bytes": {
+            "type": "string",
+            "title": "Leading Bytes",
+            "description": "The first 32 bytes of the file as hex, for your own identification of the file"
+          },
+          "detected_format": {
+            "type": "string",
+            "title": "Detected Format",
+            "description": "Best-effort guess of the format (for example `zip`, `json`, `text`) or `unknown`; never reliable"
+          },
+          "detected_mime": {
+            "type": "string",
+            "title": "Detected Mime",
+            "description": "Best-effort guess of the media type, matching `detected_format`"
+          },
+          "is_text": {
+            "type": "boolean",
+            "title": "Is Text",
+            "description": "Whether the whole file is UTF-8 text with no NUL bytes"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "Label the file was last delivered with, if this file was delivered"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename",
+            "description": "File name it was last delivered with, if any"
+          },
+          "requested_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested At",
+            "description": "ISO-8601 UTC time of that delivery"
+          }
+        },
+        "type": "object",
+        "required": [
+          "size_bytes",
+          "sha256",
+          "etag",
+          "uploaded_at",
+          "leading_bytes",
+          "detected_format",
+          "detected_mime",
+          "is_text"
+        ],
+        "title": "UserFileResponse"
       },
       "ValidationError": {
         "properties": {
